@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1350" width="960" height="1350" role="img" aria-label="Flowchart: you upload a PDF; the server fingerprints it and stops if it is a duplicate; otherwise it saves the document as Queued in the database and adds a reminder job to Redis. A worker takes the job, claims the PDF in the database, reads the text, cuts it into pieces and sends 3 at a time to Gemini; each answer is saved in the database as it finishes. If the worker crashes, the safety net finds the expired claim in the database and re-adds the job to Redis, and the next worker only redoes pieces with no saved answer. Facts whose quote is in the PDF are kept, others become gaps; a person reviews them, and a new version starts again. The database column shows what is stored at each step.">
+<title>How the app works</title>
+<style>
+  .you{fill:#fde4ec;stroke:#d9668f}.srv{fill:#dfeafc;stroke:#4f7fd1}.wrk{fill:#dcf3e8;stroke:#3c9a6e}
+  .ai{fill:#ebe3fb;stroke:#8466cc}.rds{fill:#fdecd8;stroke:#d4893a}.db{fill:#eef3fd;stroke:#4f7fd1}
+  .row{fill:#ffffff;stroke:#4f7fd1;stroke-width:1}.bad{fill:#fde2df;stroke:#d0574a}
+  .node{stroke-width:1.5}.t{fill:#1f2433;font-size:13px;text-anchor:middle}.tb{font-weight:600}
+  .lbl{fill:#5d6478;font-size:11.5px}.wire{stroke:#3a4157;stroke-width:1.5;fill:none}
+  .dash{stroke-dasharray:5 4}.head{fill:#3a4157}
+  text{font-family:Inter,"Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+</style>
+<rect width="960" height="1350" fill="#f6f7fb"/>
+<rect x="20" y="22" width="14" height="14" rx="4" fill="#fde4ec" stroke="#d9668f" stroke-width="1.5"/><text class="lbl" x="40" y="33.5" style="font-size:13px">You, on the website</text><rect x="198" y="22" width="14" height="14" rx="4" fill="#dfeafc" stroke="#4f7fd1" stroke-width="1.5"/><text class="lbl" x="218" y="33.5" style="font-size:13px">Server</text><rect x="283" y="22" width="14" height="14" rx="4" fill="#eef3fd" stroke="#4f7fd1" stroke-width="1.5"/><text class="lbl" x="303" y="33.5" style="font-size:13px">Database (Postgres)</text><rect x="461" y="22" width="14" height="14" rx="4" fill="#fdecd8" stroke="#d4893a" stroke-width="1.5"/><text class="lbl" x="481" y="33.5" style="font-size:13px">Redis (job reminders)</text><rect x="654" y="22" width="14" height="14" rx="4" fill="#dcf3e8" stroke="#3c9a6e" stroke-width="1.5"/><text class="lbl" x="674" y="33.5" style="font-size:13px">Background worker</text><rect x="818" y="22" width="14" height="14" rx="4" fill="#ebe3fb" stroke="#8466cc" stroke-width="1.5"/><text class="lbl" x="838" y="33.5" style="font-size:13px">Gemini AI</text>
+<g transform="translate(0,56)">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" class="head"/>
+        </marker>
+      </defs>
+
+      <!-- 1 Start -->
+      <rect class="node you" x="220" y="20" width="300" height="48" rx="24"/>
+      <text class="t tb" x="370" y="49">You upload a PDF on the website</text>
+      <line class="wire" x1="370" y1="68" x2="370" y2="98" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="88">sends the file</text>
+
+      <!-- 2 Fingerprint -->
+      <rect class="node srv" x="220" y="100" width="300" height="56" rx="8"/>
+      <text class="t" x="370" y="124"><tspan class="tb">The server takes the file's fingerprint</tspan></text>
+      <text class="t" x="370" y="143" style="font-size:12px">a code worked out from its exact bytes</text>
+      <line class="wire" x1="370" y1="156" x2="370" y2="180" marker-end="url(#arrow)"/>
+
+      <!-- Decision: duplicate -->
+      <polygon class="node srv" points="370,182 510,220 370,258 230,220"/>
+      <text class="t" x="370" y="216"><tspan class="tb">Seen this exact</tspan></text>
+      <text class="t" x="370" y="233"><tspan class="tb">file before?</tspan></text>
+      <rect class="node srv dash" x="10" y="184" width="200" height="72" rx="8"/>
+      <text class="t" x="110" y="204" style="font-size:12px"><tspan class="tb">SHA-256 fingerprint</tspan></text>
+      <text class="t" x="110" y="221" style="font-size:12px">the server computes it from</text>
+      <text class="t" x="110" y="236" style="font-size:12px">the file's exact bytes;</text>
+      <text class="t" x="110" y="251" style="font-size:12px">the file name is ignored</text>
+      <line class="wire dash" x1="210" y1="220" x2="230" y2="220"/>
+      <path class="wire" d="M510 220 H553" marker-end="url(#arrow)"/>
+      <text class="lbl" x="518" y="212">yes</text>
+      <rect class="node srv" x="555" y="180" width="160" height="84" rx="20"/>
+      <text class="t" x="635" y="203"><tspan class="tb">Duplicate: stop</tspan></text>
+      <text class="t" x="635" y="222" style="font-size:12px">Nothing new is saved</text>
+      <text class="t" x="635" y="238" style="font-size:12px">and the AI isn't asked.</text>
+      <text class="t" x="635" y="254" style="font-size:12px">You see the existing one.</text>
+      <line class="wire" x1="370" y1="258" x2="370" y2="280" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="274">no</text>
+
+      <!-- 3 Save -->
+      <rect class="node srv" x="220" y="282" width="300" height="56" rx="8"/>
+      <text class="t" x="370" y="306"><tspan class="tb">The server saves the file</tspan></text>
+      <text class="t" x="370" y="325">and the document as “Queued”</text>
+      <line class="wire" x1="370" y1="338" x2="370" y2="360" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="354">then adds a job</text>
+
+      <!-- 4 Redis -->
+      <rect class="node rds" x="220" y="362" width="300" height="56" rx="8"/>
+      <text class="t" x="370" y="386"><tspan class="tb">Redis holds a job: “extract this PDF”</tspan></text>
+      <text class="t" x="370" y="405" style="font-size:12px">only a reminder: losing or doubling it is harmless</text>
+
+      <!-- Safety net -->
+      <rect class="node wrk dash" x="10" y="336" width="190" height="96" rx="8"/>
+      <text class="t" x="105" y="357"><tspan class="tb">Safety net (every 10 s)</tspan></text>
+      <text class="t" x="105" y="375" style="font-size:12px">checks the database for</text>
+      <text class="t" x="105" y="390" style="font-size:12px">PDFs still “Queued”, or whose</text>
+      <text class="t" x="105" y="405" style="font-size:12px">claim ran out, and puts the</text>
+      <text class="t" x="105" y="420" style="font-size:12px">job back into Redis</text>
+      <line class="wire dash" x1="200" y1="390" x2="218" y2="390" marker-end="url(#arrow)"/>
+
+      <line class="wire" x1="370" y1="418" x2="370" y2="440" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="434">a worker takes the job (up to 2 PDFs at once)</text>
+
+      <!-- 5 Claim + read -->
+      <rect class="node wrk" x="220" y="442" width="300" height="56" rx="8"/>
+      <text class="t" x="370" y="466"><tspan class="tb">The worker claims it and reads the text</tspan></text>
+      <text class="t" x="370" y="485" style="font-size:12px">and checks in every 10 s to keep its claim</text>
+      <line class="wire" x1="370" y1="498" x2="370" y2="520" marker-end="url(#arrow)"/>
+
+      <!-- 6 Cut -->
+      <rect class="node wrk" x="220" y="522" width="300" height="90" rx="8"/>
+      <text class="t" x="370" y="546"><tspan class="tb">It cuts the text into numbered pieces</tspan></text>
+      <text class="t" x="370" y="566" style="font-size:12px">about 6,000 tokens each (≈4,500 words), max 8,000</text>
+      <text class="t" x="370" y="583" style="font-size:12px">neighbouring pieces overlap by 200 tokens</text>
+      <text class="t" x="370" y="600" style="font-size:12px">at most 50 pieces per PDF</text>
+      <line class="wire" x1="370" y1="612" x2="370" y2="632" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="627">sends 3 pieces at a time</text>
+
+      <!-- 7 Gemini -->
+      <rect class="node ai" x="220" y="634" width="300" height="76" rx="8"/>
+      <text class="t" x="370" y="660"><tspan class="tb">Gemini AI answers each question</tspan></text>
+      <text class="t" x="370" y="679">and quotes the exact words it used</text>
+      <text class="t" x="370" y="697" style="font-size:12px">(at most 4 AI calls at once per worker)</text>
+
+      <!-- Crash branch -->
+      <path class="wire dash" d="M220 672 H202" marker-end="url(#arrow)"/>
+      <rect class="node bad" x="10" y="634" width="190" height="92" rx="8"/>
+      <text class="t" x="105" y="655"><tspan class="tb">Worker crashes here?</tspan></text>
+      <text class="t" x="105" y="673" style="font-size:12px">Saved answers stay. The next</text>
+      <text class="t" x="105" y="688" style="font-size:12px">worker loads the piece plan</text>
+      <text class="t" x="105" y="703" style="font-size:12px">and answers from the database</text>
+      <text class="t" x="105" y="718" style="font-size:12px">and only redoes the rest</text>
+      <path class="wire dash" d="M105 634 V434" marker-end="url(#arrow)"/>
+      <text class="lbl" x="113" y="536">check-ins stop,</text>
+      <text class="lbl" x="113" y="551">claim runs out (30 s)</text>
+
+      <line class="wire" x1="370" y1="710" x2="370" y2="730" marker-end="url(#arrow)"/>
+
+      <!-- Decision: quote -->
+      <polygon class="node wrk" points="370,732 510,776 370,820 230,776"/>
+      <text class="t" x="370" y="772"><tspan class="tb">Is that quote really</tspan></text>
+      <text class="t" x="370" y="790"><tspan class="tb">in the PDF?</tspan></text>
+      <path class="wire" d="M230 776 H130 V856" marker-end="url(#arrow)"/>
+      <text class="lbl" x="160" y="768">yes</text>
+      <path class="wire" d="M510 776 H610 V856" marker-end="url(#arrow)"/>
+      <text class="lbl" x="560" y="768">no</text>
+
+      <rect class="node wrk" x="40" y="858" width="180" height="56" rx="8"/>
+      <text class="t" x="130" y="882"><tspan class="tb">Keep the fact</tspan></text>
+      <text class="t" x="130" y="901">with its quote</text>
+      <rect class="node wrk" x="520" y="858" width="180" height="56" rx="8"/>
+      <text class="t" x="610" y="882"><tspan class="tb">Record a gap</tspan></text>
+      <text class="t" x="610" y="901">and say why</text>
+      <path class="wire" d="M130 914 V968 H218" marker-end="url(#arrow)"/>
+      <path class="wire" d="M610 914 V968 H522" marker-end="url(#arrow)"/>
+
+      <!-- 8 Saved -->
+      <rect class="node srv" x="220" y="940" width="300" height="56" rx="8"/>
+      <text class="t" x="370" y="964"><tspan class="tb">Results are saved in the database</tspan></text>
+      <text class="t" x="370" y="983">and the document shows “In review”</text>
+      <line class="wire" x1="370" y1="996" x2="370" y2="1018" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="1012">shown on the website</text>
+
+      <!-- 9 Review -->
+      <rect class="node you" x="220" y="1020" width="300" height="64" rx="8"/>
+      <text class="t" x="370" y="1046"><tspan class="tb">A person checks each fact</tspan></text>
+      <text class="t" x="370" y="1065">beside its quote: approve or correct</text>
+      <line class="wire" x1="370" y1="1084" x2="370" y2="1108" marker-end="url(#arrow)"/>
+
+      <!-- Decision: new version -->
+      <polygon class="node you" points="370,1110 510,1154 370,1198 230,1154"/>
+      <text class="t" x="370" y="1150"><tspan class="tb">New version of the</tspan></text>
+      <text class="t" x="370" y="1168"><tspan class="tb">document uploaded?</tspan></text>
+      <line class="wire" x1="370" y1="1198" x2="370" y2="1224" marker-end="url(#arrow)"/>
+      <text class="lbl" x="380" y="1216">no</text>
+      <rect class="node you" x="220" y="1226" width="300" height="48" rx="24"/>
+      <text class="t tb" x="370" y="1255">Done: the document is approved</text>
+
+      <!-- Database column: what is stored at each step -->
+      <rect class="node db" x="750" y="196" width="190" height="888" rx="10"/>
+      <text class="t" x="845" y="220"><tspan class="tb">Postgres database</tspan></text>
+      <text class="t" x="845" y="238" style="font-size:12px">the source of truth:</text>
+      <text class="t" x="845" y="253" style="font-size:12px">if it isn't here, it didn't happen</text>
+
+      <line class="wire dash" x1="520" y1="310" x2="756" y2="310"/>
+      <rect class="row" x="758" y="290" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="306" style="font-size:12px">The document and its</text>
+      <text class="t" x="845" y="321" style="font-size:12px">status, starting “Queued”</text>
+
+      <line class="wire dash" x1="520" y1="470" x2="756" y2="470"/>
+      <rect class="row" x="758" y="450" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="466" style="font-size:12px">Which worker owns it, and</text>
+      <text class="t" x="845" y="481" style="font-size:12px">when that claim runs out</text>
+
+      <line class="wire dash" x1="520" y1="566" x2="756" y2="566"/>
+      <rect class="row" x="758" y="546" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="562" style="font-size:12px">The text and the piece plan</text>
+      <text class="t" x="845" y="577" style="font-size:12px">(saved once, then reused)</text>
+
+      <line class="wire dash" x1="520" y1="672" x2="756" y2="672"/>
+      <rect class="row" x="758" y="652" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="668" style="font-size:12px">Each piece's answer, saved</text>
+      <text class="t" x="845" y="683" style="font-size:12px">by number as it finishes</text>
+
+      <line class="wire dash" x1="520" y1="984" x2="756" y2="984"/>
+      <rect class="row" x="758" y="964" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="980" style="font-size:12px">Facts, gaps and the</text>
+      <text class="t" x="845" y="995" style="font-size:12px">“In review” status</text>
+
+      <line class="wire dash" x1="520" y1="1052" x2="756" y2="1052"/>
+      <rect class="row" x="758" y="1032" width="174" height="40" rx="6"/>
+      <text class="t" x="845" y="1048" style="font-size:12px">Every review decision</text>
+      <text class="t" x="845" y="1063" style="font-size:12px">(approve or correct)</text>
+
+      <!-- Loop back -->
+      <path class="wire" d="M510 1154 H952 V128 H522" marker-end="url(#arrow)"/>
+      <text class="lbl" x="520" y="1146">yes</text>
+      <text class="lbl" x="944" y="120" text-anchor="end">start again for the new version</text>
+    </g>
+</svg>
